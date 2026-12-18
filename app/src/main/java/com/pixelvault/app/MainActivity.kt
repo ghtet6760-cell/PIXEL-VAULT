@@ -94,6 +94,24 @@ class MainActivity : Activity() {
         super.onDestroy()
     }
 
+    private fun applySystemBarInsets(view: View) {
+        val left = view.paddingLeft
+        val top = view.paddingTop
+        val right = view.paddingRight
+        val bottom = view.paddingBottom
+
+        view.setOnApplyWindowInsetsListener { target, insets ->
+            target.setPadding(
+                left + insets.systemWindowInsetLeft,
+                top + insets.systemWindowInsetTop,
+                right + insets.systemWindowInsetRight,
+                bottom + insets.systemWindowInsetBottom
+            )
+            insets
+        }
+        view.requestApplyInsets()
+    }
+
     private fun dp(value: Int): Int = (value * resources.displayMetrics.density).toInt()
 
     private fun bg(color: Int, radius: Int, stroke: Int = Color.TRANSPARENT): GradientDrawable =
@@ -165,6 +183,7 @@ class MainActivity : Activity() {
         root.addView(makeButton("ACCOUNT / SIGN OUT") { showAccountDialog() }, params(dp(48)).apply { topMargin = dp(8) })
         root.addView(text("Cloud account is separate from your local Vault password.", 11f, muted), params(dp(38)))
         root.addView(text("AES-256-GCM • PRIVATE APP STORAGE", 10f, gold, true), params(dp(34)))
+        applySystemBarInsets(scroll)
         setContentView(scroll)
     }
 
@@ -340,6 +359,7 @@ class MainActivity : Activity() {
         }
         val scroll = ScrollView(this).apply { addView(list) }
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f).apply { topMargin = dp(12) })
+        applySystemBarInsets(root)
         setContentView(root)
     }
 
@@ -474,6 +494,7 @@ class MainActivity : Activity() {
             }
         }, LinearLayout.LayoutParams(dp(76), dp(44)))
         root.addView(composer, params().apply { topMargin = dp(8) })
+        applySystemBarInsets(root)
         setContentView(root)
         refreshMessages()
     }
@@ -586,6 +607,7 @@ class MainActivity : Activity() {
             }
         }
         root.addView(deleteCover, params(dp(46)).apply { topMargin = dp(8) })
+        applySystemBarInsets(root)
         setContentView(root)
     }
 
