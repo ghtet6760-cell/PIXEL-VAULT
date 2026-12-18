@@ -1,6 +1,7 @@
 package com.pixelvault.app
 
 import android.app.Activity
+import android.content.Intent
 import android.app.AlertDialog
 import android.graphics.Color
 import android.graphics.Typeface
@@ -13,7 +14,6 @@ import android.view.ViewGroup
 import android.widget.*
 import android.text.InputType
 import android.util.Base64
-import android.content.Intent
 import android.provider.OpenableColumns
 import javax.crypto.SecretKey
 import javax.crypto.SecretKeyFactory
@@ -23,6 +23,16 @@ import java.security.SecureRandom
 import java.security.MessageDigest
 import java.io.File
 import java.io.InputStream
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import io.github.jan.supabase.createSupabaseClient
+import io.github.jan.supabase.auth.Auth
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.providers.Google
+import io.github.jan.supabase.auth.handleDeeplinks
 
 class MainActivity : Activity() {
     private val gold = Color.rgb(212, 175, 55)
@@ -38,6 +48,19 @@ class MainActivity : Activity() {
     private var replaceVideoId: String? = null
     private var pickerAction = PICK_NONE
     private var playbackFile: File? = null
+    private val authScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private val supabase by lazy {
+        createSupabaseClient(
+            supabaseUrl = SupabaseConfig.PROJECT_URL,
+            supabaseKey = SupabaseConfig.PUBLISHABLE_KEY
+        ) {
+            install(Auth) {
+                scheme = "com.pixelvault.app"
+                host = "login-callback"
+                flowType = io.github.jan.supabase.auth.FlowType.PKCE
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,10 +69,27 @@ class MainActivity : Activity() {
         store = VaultStore(this)
         chatStore = ChatStore(this)
         cleanPlaybackCache()
+        try {
+            supabase.handleDeeplinks(intent)
+        } catch (e: Exception) {
+            toast("Sign-in callback could not be processed")
+        }
         showHome()
     }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        try {
+            supabase.handleDeeplinks(intent)
+            toast("Sign-in callback received")
+        } catch (e: Exception) {
+            toast("Sign-in callback failed: ${e.message ?: "Unknown error"}")
+        }
+    }
+
     override fun onDestroy() {
+        authScope.cancel()
         clearKey()
         super.onDestroy()
     }
@@ -121,8 +161,54 @@ class MainActivity : Activity() {
             if (hasPassword()) showUnlockDialog() else showCreatePasswordDialog()
         }, params(dp(56)).apply { topMargin = dp(26) })
         root.addView(text(if (hasPassword()) "Your vault is configured." else "Your vault is not configured yet.", 12f, muted), params(dp(48)))
+        root.addView(makeButton("CONTINUE WITH GOOGLE") { signInWithGoogle() }, params(dp(52)).apply { topMargin = dp(12) })
+        root.addView(makeButton("ACCOUNT / SIGN OUT") { showAccountDialog() }, params(dp(48)).apply { topMargin = dp(8) })
+        root.addView(text("Cloud account is separate from your local Vault password.", 11f, muted), params(dp(38)))
         root.addView(text("AES-256-GCM • PRIVATE APP STORAGE", 10f, gold, true), params(dp(34)))
         setContentView(scroll)
+    }
+
+    private fun signInWithGoogle() {
+        authScope.launch {
+            try {
+                supabase.auth.signInWith(Google)
+            } catch (e: Exception) {
+                toast("Google sign-in could not start: ${e.message ?: "Unknown error"}")
+            }
+        }
+    }
+
+    private fun showAccountDialog() {
+        authScope.launch {
+            try {
+                val session = supabase.auth.currentSessionOrNull()
+                val email = session?.user?.email
+                if (email.isNullOrBlank()) {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("PIXEL VAULT ACCOUNT")
+                        .setMessage("Not signed in. Use CONTINUE WITH GOOGLE to connect your account.")
+                        .setPositiveButton("OK", null)
+                        .show()
+                } else {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("SIGNED IN")
+                        .setMessage("Account: $email\n\nYour local Vault password and encrypted files remain on this device.")
+                        .setNegativeButton("CLOSE", null)
+                        .setPositiveButton("SIGN OUT") { _, _ ->
+                            authScope.launch {
+                                try {
+                                    supabase.auth.signOut()
+                                    toast("Signed out of cloud account")
+                                } catch (e: Exception) {
+                                    toast("Sign out failed: ${e.message ?: "Unknown error"}")
+                                }
+                            }
+                        }.show()
+                }
+            } catch (e: Exception) {
+                toast("Could not read account session: ${e.message ?: "Unknown error"}")
+            }
+        }
     }
 
     private fun passwordInput(hintText: String): EditText = EditText(this).apply {
