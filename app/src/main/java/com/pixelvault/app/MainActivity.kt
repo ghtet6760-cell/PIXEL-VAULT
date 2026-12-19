@@ -64,7 +64,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = dark
+toast("Callback URI: ${intent?.data != null}")       
+ window.statusBarColor = dark
         window.navigationBarColor = dark
         store = VaultStore(this)
         chatStore = ChatStore(this)
