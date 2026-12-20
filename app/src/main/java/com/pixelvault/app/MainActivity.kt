@@ -71,7 +71,19 @@ toast("Callback URI: ${intent?.data != null}")
         chatStore = ChatStore(this)
         cleanPlaybackCache()
         try {
-            supabase.handleDeeplinks(intent)
+            supabase.handleDeeplinks(
+                intent,
+                onSessionSuccess = { _ ->
+                    authScope.launch {
+                        toast("Supabase session received")
+                    }
+                },
+                onError = { error ->
+                    authScope.launch {
+                        toast("OAuth callback error: ${error.javaClass.simpleName}")
+                    }
+                }
+            )
         } catch (e: Exception) {
             toast("Callback error: ${e.javaClass.simpleName}")
         }
@@ -82,8 +94,19 @@ toast("Callback URI: ${intent?.data != null}")
         super.onNewIntent(intent)
         setIntent(intent)
         try {
-            supabase.handleDeeplinks(intent)
-            toast("Sign-in callback received")
+            supabase.handleDeeplinks(
+                intent,
+                onSessionSuccess = { _ ->
+                    authScope.launch {
+                        toast("Supabase session received")
+                    }
+                },
+                onError = { error ->
+                    authScope.launch {
+                        toast("OAuth callback error: ${error.javaClass.simpleName}")
+                    }
+                }
+            )
         } catch (e: Exception) {
             toast("Sign-in callback failed: ${e.message ?: "Unknown error"}")
         }
