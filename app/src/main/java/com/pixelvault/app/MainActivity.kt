@@ -73,7 +73,7 @@ toast("Callback URI: ${intent?.data != null}")
         try {
             supabase.handleDeeplinks(intent)
         } catch (e: Exception) {
-            toast("Sign-in callback could not be processed")
+            toast("Callback error: ${e.javaClass.simpleName}")
         }
         showHome()
     }
